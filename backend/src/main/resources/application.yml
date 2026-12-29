@@ -1,0 +1,55 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: lifeos-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/lifeos}
+    username: ${DATABASE_USERNAME:lifeos}
+    password: ${DATABASE_PASSWORD:lifeos_dev_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+lifeos:
+  jwt:
+    secret: ${JWT_SECRET:lifeos-dev-super-secret-key-change-in-production-min-256-bits-long-2026}
+    expiration-ms: ${JWT_EXPIRATION_MS:604800000} # 7 days
+  oauth:
+    google-client-id: ${GOOGLE_OAUTH_CLIENT_ID:}
+  storage:
+    provider: ${STORAGE_PROVIDER:local} # local | s3
+    local-dir: ${STORAGE_LOCAL_DIR:/home/antigravity/lifeos/storage}
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      region: ${S3_REGION:us-east-1}
+      bucket: ${S3_BUCKET:lifeos-vault}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+  ai:
+    provider: ${AI_PROVIDER:openai-compatible} # openai-compatible | gemini | fallback
+    api-url: ${AI_API_URL:https://api.openai.com/v1/chat/completions}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:gpt-4o-mini}
+  firebase:
+    credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+    credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
