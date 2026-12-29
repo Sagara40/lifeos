@@ -32,9 +32,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
   final _categories = const ['ALL', 'IDENTITY', 'INSURANCE', 'FINANCE', 'VEHICLE', 'HOME', 'TRAVEL', 'MEDICAL'];
 
   Future<void> _uploadDocument() async {
-    final result = await FilePicker.platform.pickFiles(withData: kIsWeb);
-    if (result == null || result.files.isEmpty) return;
-    final picked = result.files.single;
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty) return;
+    final picked = files.first;
 
     if (!mounted) return;
     final titleCtrl = TextEditingController(text: picked.name);
@@ -77,8 +77,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               FilledButton.icon(
                 onPressed: () async {
                   final MultipartFile mf;
-                  if (picked.bytes != null) {
-                    mf = MultipartFile.fromBytes(picked.bytes!, filename: picked.name);
+                  if (kIsWeb) {
+                    final bytes = await picked.readAsBytes();
+                    mf = MultipartFile.fromBytes(bytes, filename: picked.name);
                   } else if (picked.path != null) {
                     mf = await MultipartFile.fromFile(picked.path!, filename: picked.name);
                   } else {
