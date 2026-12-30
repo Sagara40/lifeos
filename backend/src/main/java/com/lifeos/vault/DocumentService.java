@@ -136,15 +136,23 @@ public class DocumentService {
     }
 
     @Transactional
-    public DocumentDtos.DocumentView summarize(UUID userId, UUID docId) {
+    public DocumentDtos.DocumentView summarize(UUID userId, UUID docId, boolean consentGranted) {
         DocumentEntity doc = requireReadable(userId, docId);
+        if (aiAssistantService.getStatus().externalProviderConfigured() && !consentGranted) {
+            throw new BadRequestException("Explicit user consent is required before sharing private documents with external AI.");
+        }
         String text = "";
         if (doc.getContentType().startsWith("text/") || doc.getContentType().contains("json")) {
             byte[] bytes = storageService.load(doc.getStorageKey());
             text = new String(bytes, StandardCharsets.UTF_8);
         }
-        String summary = aiAssistantService.summarizeDocument(doc.getTitle(), doc.getCategory(), text);
-        doc.setAiSummary(summary);
+        var intel = aiAssistantService.analyzeDocument(userId, doc.getTitle(), doc.getCategory(), text);
+        doc.setAiSummary(intel.summary());
+        if (doc.getExpiryDate() == null && intel.detectedExpiryDate() != null) {
+            try {
+                doc.setExpiryDate(LocalDate.parse(intel.detectedExpiryDate()));
+            } catch (Exception ignored) {}
+        }
         doc.setUpdatedAt(Instant.now());
         documentRepository.save(doc);
         return DocumentDtos.DocumentView.from(doc);

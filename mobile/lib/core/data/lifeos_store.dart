@@ -506,11 +506,11 @@ class LifeOsStore extends StateNotifier<AsyncValue<LifeOsData>> {
     }
   }
 
-  Future<void> summarizeDocument(String docId) async {
+  Future<void> summarizeDocument(String docId, {bool consentGranted = true}) async {
     final cur = state.valueOrNull;
     if (cur == null) return;
     if (!_demo) {
-      await _dio.post('/documents/$docId/summarize');
+      await _dio.post('/documents/$docId/summarize', queryParameters: {'consentGranted': consentGranted});
       await refresh();
       return;
     }

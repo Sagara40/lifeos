@@ -17,6 +17,21 @@ public class AiController {
         this.aiService = aiService;
     }
 
+    @GetMapping("/status")
+    public ResponseEntity<AiDtos.AiStatusView> status() {
+        return ResponseEntity.ok(aiService.getStatus());
+    }
+
+    @GetMapping("/messages")
+    public ResponseEntity<List<AiDtos.ChatMessageView>> messages() {
+        return ResponseEntity.ok(aiService.chatHistory(SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/insights")
+    public ResponseEntity<AiDtos.DashboardInsightsView> insights() {
+        return ResponseEntity.ok(aiService.getInsights(SecurityUtils.currentUserId()));
+    }
+
     @PostMapping("/chat")
     public ResponseEntity<AiDtos.ProposalView> chat(@Valid @RequestBody AiDtos.ChatRequest req) {
         return ResponseEntity.ok(aiService.chat(SecurityUtils.currentUserId(), req));
@@ -28,8 +43,11 @@ public class AiController {
     }
 
     @PostMapping("/proposals/{id}/confirm")
-    public ResponseEntity<AiDtos.ProposalView> confirm(@PathVariable UUID id) {
-        return ResponseEntity.ok(aiService.confirmProposal(SecurityUtils.currentUserId(), id));
+    public ResponseEntity<AiDtos.ProposalView> confirm(
+            @PathVariable UUID id,
+            @RequestBody(required = false) AiDtos.ConfirmProposalRequest req
+    ) {
+        return ResponseEntity.ok(aiService.confirmProposal(SecurityUtils.currentUserId(), id, req));
     }
 
     @PostMapping("/proposals/{id}/reject")

@@ -55,8 +55,11 @@ public class DocumentController {
     }
 
     @PostMapping("/{id}/summarize")
-    public ResponseEntity<DocumentDtos.DocumentView> summarize(@PathVariable UUID id) {
-        return ResponseEntity.ok(documentService.summarize(SecurityUtils.currentUserId(), id));
+    public ResponseEntity<DocumentDtos.DocumentView> summarize(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean consentGranted
+    ) {
+        return ResponseEntity.ok(documentService.summarize(SecurityUtils.currentUserId(), id, consentGranted));
     }
 
     @DeleteMapping("/{id}")

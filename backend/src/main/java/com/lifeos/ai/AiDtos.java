@@ -36,6 +36,10 @@ public final class AiDtos {
             String recurrence
     ) {}
 
+    public record ConfirmProposalRequest(
+            ProposalPayload editedPayload
+    ) {}
+
     public record ProposalView(
             UUID id,
             UUID conversationId,
@@ -48,10 +52,42 @@ public final class AiDtos {
             Instant executedAt
     ) {}
 
+    public record ChatMessageView(
+            UUID id,
+            UUID conversationId,
+            String role,
+            String content,
+            UUID proposalId,
+            Instant createdAt
+    ) {}
+
     public record SuggestionView(
             String title,
             String description,
             String category,
             String suggestedPrompt
+    ) {}
+
+    public record DashboardInsightsView(
+            String weeklySummary,
+            int overdueTasksCount,
+            int upcomingDeadlinesCount,
+            int unfinishedGoalsCount,
+            List<String> highlights,
+            List<SuggestionView> nextActions
+    ) {}
+
+    public record DocumentIntelligenceView(
+            String summary,
+            String suggestedCategory,
+            String detectedExpiryDate,
+            List<String> importantDates,
+            String suggestedReminderTitle
+    ) {}
+
+    public record AiStatusView(
+            String provider,
+            String model,
+            boolean externalProviderConfigured
     ) {}
 }

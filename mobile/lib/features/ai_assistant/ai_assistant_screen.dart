@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/lifeos_store.dart';
 import '../../core/network/api_client.dart';
@@ -19,19 +20,56 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   final _msgCtrl = TextEditingController();
   final List<Map<String, dynamic>> _messages = [];
   bool _sending = false;
+  bool _loadingHistory = false;
 
   final _quickPrompts = const [
-    'Joining a new company checklist',
-    'Plan an international trip',
-    'Renewing health & car insurance',
-    'Remind me every Monday to review budget',
+    'Create a checklist for joining a new company.',
+    'Remind me to pay rent on the 5th.',
+    'Show my upcoming deadlines.',
+    'Organize my tasks for tomorrow.',
+    'Plan an international trip.',
   ];
 
   @override
   void initState() {
     super.initState();
+    _loadHistory();
     if (widget.initialPrompt != null && widget.initialPrompt!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _send(widget.initialPrompt!));
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    if (ref.read(isDemoModeProvider)) return;
+    setState(() => _loadingHistory = true);
+    try {
+      final res = await ref.read(dioProvider).get('/ai/messages');
+      final list = List<Map<String, dynamic>>.from(
+        (res.data as List).map((e) => Map<String, dynamic>.from(e)),
+      );
+      if (mounted && _messages.isEmpty) {
+        setState(() {
+          for (final m in list) {
+            if (m['role'] == 'USER') {
+              _messages.add({'role': 'user', 'text': m['content'] ?? ''});
+            } else {
+              _messages.add({
+                'role': 'assistant',
+                'proposal': {
+                  'id': m['proposalId'] ?? m['id'],
+                  'assistantMessage': m['content'] ?? '',
+                  'actionType': 'SUGGESTION_ONLY',
+                  'status': 'EXECUTED',
+                  'payload': {},
+                },
+              });
+            }
+          }
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
     }
   }
 
@@ -52,8 +90,20 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         'assistantMessage': 'I prepared a smart recurring reminder for you. Confirm to add it to your schedule.',
         'payload': {
           'reminderTitle': msg,
-          'recurrence': lower.contains('monday') || lower.contains('week') ? 'WEEKLY' : 'DAILY',
+          'recurrence': lower.contains('5th') || lower.contains('month')
+              ? 'MONTHLY'
+              : (lower.contains('monday') || lower.contains('week') ? 'WEEKLY' : 'DAILY'),
         },
+      };
+    }
+    if (lower.contains('deadline') || lower.contains('upcoming') || lower.contains('organize')) {
+      return {
+        'id': id,
+        'status': 'EXECUTED',
+        'actionType': 'SUGGESTION_ONLY',
+        'assistantMessage':
+            'You have 2 high-priority tasks due soon and 1 vehicle insurance renewal approaching. Focus on "Configure MacBook & security keys" and "Pay quarterly advance tax" first.',
+        'payload': {},
       };
     }
     final isTravel = lower.contains('trip') || lower.contains('travel');
@@ -63,7 +113,8 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       'id': id,
       'status': 'PENDING',
       'actionType': 'CREATE_LIFE_EVENT_WITH_TASKS',
-      'assistantMessage': 'I generated a structured $category plan with 4 actionable steps. Review and confirm to add it to LifeOS.',
+      'assistantMessage':
+          'I generated a structured $category plan with 4 actionable steps. You can edit or confirm to add it to LifeOS.',
       'payload': {
         'eventTitle': msg,
         'category': category,
@@ -118,11 +169,64 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       }
     } catch (e) {
       setState(() {
-        _messages.add({'role': 'error', 'text': 'Could not reach AI assistant: $e'});
+        _messages.add({'role': 'error', 'text': extractApiError(e)});
       });
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  void _editProposalDialog(int index) {
+    final prop = Map<String, dynamic>.from(_messages[index]['proposal']);
+    final payload = Map<String, dynamic>.from(prop['payload'] ?? {});
+    final titleCtrl = TextEditingController(
+      text: (payload['eventTitle'] ?? payload['reminderTitle'] ?? '').toString(),
+    );
+    final tasks = List<Map<String, dynamic>>.from(
+      (payload['tasks'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
+    );
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Edit AI Proposal'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+                const SizedBox(height: 12),
+                ...tasks.asMap().entries.map((entry) => Row(
+                      children: [
+                        Expanded(child: Text(entry.value['title'] ?? '', style: const TextStyle(fontSize: 13))),
+                        IconButton(
+                          icon: const Icon(LucideIcons.trash2, size: 16, color: LifeOsColors.coral),
+                          onPressed: () => setModalState(() => tasks.removeAt(entry.key)),
+                        ),
+                      ],
+                    )),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                if (payload['eventTitle'] != null) payload['eventTitle'] = titleCtrl.text.trim();
+                if (payload['reminderTitle'] != null) payload['reminderTitle'] = titleCtrl.text.trim();
+                payload['tasks'] = tasks;
+                setState(() {
+                  _messages[index]['proposal'] = {...prop, 'payload': payload};
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save Edits'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmProposal(int index, String id, bool accept) async {
@@ -142,7 +246,10 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     }
 
     final endpoint = accept ? '/ai/proposals/$id/confirm' : '/ai/proposals/$id/reject';
-    final res = await ref.read(dioProvider).post(endpoint);
+    final res = await ref.read(dioProvider).post(
+          endpoint,
+          data: accept ? {'editedPayload': prop['payload']} : null,
+        );
     setState(() {
       _messages[index]['proposal'] = Map<String, dynamic>.from(res.data);
     });
@@ -172,117 +279,136 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: _messages.isEmpty
-              ? ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: const [
-                    EmptyStateCard(
-                      icon: LucideIcons.bot,
-                      title: 'LifeOS AI Assistant',
-                      subtitle:
-                          'Ask me to generate checklists, schedule recurring reminders, or plan a life event. Every action asks for your confirmation first.',
-                    ),
-                  ],
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-                  itemCount: _messages.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, i) {
-                    final item = _messages[i];
-                    if (item['role'] == 'user') {
-                      return Align(
-                        alignment: Alignment.centerRight,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 300),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: LifeOsColors.primary,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Text(item['text'] ?? '', style: const TextStyle(color: Colors.white)),
+          child: _loadingHistory
+              ? const LoadingSkeletonList(count: 3)
+              : _messages.isEmpty
+                  ? ListView(
+                      padding: const EdgeInsets.all(20),
+                      children: const [
+                        EmptyStateCard(
+                          icon: LucideIcons.bot,
+                          title: 'LifeOS AI Assistant',
+                          subtitle:
+                              'Ask me to generate checklists, schedule recurring reminders, or check upcoming deadlines. Every action asks for your confirmation first.',
                         ),
-                      );
-                    }
-                    if (item['role'] == 'error') {
-                      return GlassCard(
-                        child: Text(item['text'] ?? '', style: const TextStyle(color: LifeOsColors.coral)),
-                      );
-                    }
-                    final prop = Map<String, dynamic>.from(item['proposal']);
-                    final payload = Map<String, dynamic>.from(prop['payload'] ?? {});
-                    final tasks = List<Map<String, dynamic>>.from(
-                      (payload['tasks'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-                    );
-                    final pending = prop['status'] == 'PENDING';
-                    final executed = prop['status'] == 'EXECUTED';
-
-                    return GlassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(LucideIcons.sparkles, size: 16, color: LifeOsColors.cyan),
-                              const SizedBox(width: 8),
-                              const Text('LifeOS AI', style: TextStyle(fontWeight: FontWeight.w700)),
-                              const Spacer(),
-                              if (executed && prop['actionType'] != 'SUGGESTION_ONLY')
-                                const Chip(
-                                  label: Text('Applied', style: TextStyle(fontSize: 11)),
-                                  backgroundColor: Color(0x2210B981),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(prop['assistantMessage'] ?? ''),
-                          if (payload['eventTitle'] != null) ...[
-                            const SizedBox(height: 10),
-                            Text('Plan: ${payload['eventTitle']}',
-                                style: const TextStyle(fontWeight: FontWeight.w700)),
-                          ],
-                          if (tasks.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            ...tasks.map((t) => Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 3),
-                                  child: Row(
-                                    children: [
-                                      const Icon(LucideIcons.checkCircle, size: 14, color: LifeOsColors.primary),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(t['title'] ?? '', style: const TextStyle(fontSize: 13))),
-                                    ],
-                                  ),
-                                )),
-                          ],
-                          if (payload['reminderTitle'] != null) ...[
-                            const SizedBox(height: 8),
-                            Text('Reminder: ${payload['reminderTitle']} (${payload['recurrence'] ?? 'NONE'})',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                          if (pending) ...[
-                            const SizedBox(height: 14),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: () => _confirmProposal(i, prop['id'].toString(), true),
-                                    icon: const Icon(LucideIcons.check, size: 16),
-                                    label: const Text('Confirm & Apply'),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                OutlinedButton(
-                                  onPressed: () => _confirmProposal(i, prop['id'].toString(), false),
-                                  child: const Text('Discard'),
-                                ),
+                      ],
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                      itemCount: _messages.length + (_sending ? 1 : 0),
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (context, i) {
+                        if (_sending && i == _messages.length) {
+                          return GlassCard(
+                            child: Row(
+                              children: const [
+                                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                                SizedBox(width: 12),
+                                Text('LifeOS AI is thinking...', style: TextStyle(fontSize: 13, color: Colors.grey)),
                               ],
                             ),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                          ).animate().fadeIn();
+                        }
+                        final item = _messages[i];
+                        if (item['role'] == 'user') {
+                          return Align(
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 300),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: LifeOsColors.primary,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Text(item['text'] ?? '', style: const TextStyle(color: Colors.white)),
+                            ),
+                          ).animate().fadeIn().slideX(begin: 0.05, end: 0);
+                        }
+                        if (item['role'] == 'error') {
+                          return GlassCard(
+                            child: Text(item['text'] ?? '', style: const TextStyle(color: LifeOsColors.coral)),
+                          );
+                        }
+                        final prop = Map<String, dynamic>.from(item['proposal']);
+                        final payload = Map<String, dynamic>.from(prop['payload'] ?? {});
+                        final tasks = List<Map<String, dynamic>>.from(
+                          (payload['tasks'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
+                        );
+                        final pending = prop['status'] == 'PENDING';
+                        final executed = prop['status'] == 'EXECUTED';
+
+                        return GlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(LucideIcons.sparkles, size: 16, color: LifeOsColors.cyan),
+                                  const SizedBox(width: 8),
+                                  const Text('LifeOS AI', style: TextStyle(fontWeight: FontWeight.w700)),
+                                  const Spacer(),
+                                  if (pending)
+                                    IconButton(
+                                      tooltip: 'Edit Proposal',
+                                      icon: const Icon(LucideIcons.edit, size: 16),
+                                      onPressed: () => _editProposalDialog(i),
+                                    ),
+                                  if (executed && prop['actionType'] != 'SUGGESTION_ONLY')
+                                    const Chip(
+                                      label: Text('Applied', style: TextStyle(fontSize: 11)),
+                                      backgroundColor: Color(0x2210B981),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(prop['assistantMessage'] ?? ''),
+                              if (payload['eventTitle'] != null) ...[
+                                const SizedBox(height: 10),
+                                Text('Plan: ${payload['eventTitle']}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                              ],
+                              if (tasks.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                ...tasks.map((t) => Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 3),
+                                      child: Row(
+                                        children: [
+                                          const Icon(LucideIcons.checkCircle, size: 14, color: LifeOsColors.primary),
+                                          const SizedBox(width: 8),
+                                          Expanded(child: Text(t['title'] ?? '', style: const TextStyle(fontSize: 13))),
+                                        ],
+                                      ),
+                                    )),
+                              ],
+                              if (payload['reminderTitle'] != null) ...[
+                                const SizedBox(height: 8),
+                                Text('Reminder: ${payload['reminderTitle']} (${payload['recurrence'] ?? 'NONE'})',
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              ],
+                              if (pending) ...[
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        onPressed: () => _confirmProposal(i, prop['id'].toString(), true),
+                                        icon: const Icon(LucideIcons.check, size: 16),
+                                        label: const Text('Confirm & Apply'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    OutlinedButton(
+                                      onPressed: () => _confirmProposal(i, prop['id'].toString(), false),
+                                      child: const Text('Discard'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ).animate().fadeIn().slideY(begin: 0.04, end: 0);
+                      },
+                    ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),

@@ -155,7 +155,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               child: FilledButton.icon(
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  await ref.read(lifeOsStoreProvider.notifier).summarizeDocument(doc['id'].toString());
+                  final ok = await _confirmAiConsent(doc['title']?.toString() ?? 'this document');
+                  if (!ok) return;
+                  await ref.read(lifeOsStoreProvider.notifier).summarizeDocument(doc['id'].toString(), consentGranted: true);
                   if (mounted) LifeOsFeedback.showSuccess(context, 'AI summary updated');
                 },
                 icon: const Icon(LucideIcons.sparkles),
@@ -166,6 +168,23 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
         ),
       ),
     );
+  }
+
+  Future<bool> _confirmAiConsent(String docTitle) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('AI Document Analysis Consent'),
+        content: Text(
+          'Allow LifeOS AI to analyze "$docTitle" to generate a summary, detect expiry dates, and suggest reminders?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Allow & Summarize')),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   @override
@@ -293,7 +312,11 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                                 TextButton.icon(
                                   onPressed: () async {
                                     HapticFeedback.lightImpact();
-                                    await ref.read(lifeOsStoreProvider.notifier).summarizeDocument(d['id'].toString());
+                                    final ok = await _confirmAiConsent(d['title']?.toString() ?? 'this document');
+                                    if (!ok) return;
+                                    await ref
+                                        .read(lifeOsStoreProvider.notifier)
+                                        .summarizeDocument(d['id'].toString(), consentGranted: true);
                                   },
                                   icon: const Icon(LucideIcons.sparkles, size: 15),
                                   label: Text(d['aiSummary'] == null ? 'AI Summarize' : 'Refresh Summary'),
