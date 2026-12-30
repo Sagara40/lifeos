@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "resonant-grail-qtpdm",
+    "production": "resonant-grail-qtpdm"
+  }
+}

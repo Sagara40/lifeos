@@ -12,15 +12,15 @@ CREATE TABLE users (
     last_active_date DATE,
     xp_points INTEGER NOT NULL DEFAULT 0,
     preferences_json TEXT NOT NULL DEFAULT '{}',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE family_groups (
     id UUID PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
     owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE family_members (
@@ -33,8 +33,8 @@ CREATE TABLE family_members (
     can_edit_tasks BOOLEAN NOT NULL DEFAULT TRUE,
     status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
     invite_token VARCHAR(128) UNIQUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_family_members_group ON family_members(family_group_id);
@@ -49,12 +49,12 @@ CREATE TABLE life_events (
     description TEXT,
     category VARCHAR(32) NOT NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'PLANNED',
-    event_date TIMESTAMPTZ,
-    target_date TIMESTAMPTZ,
+    event_date TIMESTAMP WITH TIME ZONE,
+    target_date TIMESTAMP WITH TIME ZONE,
     progress_percent INTEGER NOT NULL DEFAULT 0,
     metadata_json TEXT NOT NULL DEFAULT '{}',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_life_events_user ON life_events(user_id);
@@ -70,12 +70,12 @@ CREATE TABLE tasks (
     description TEXT,
     priority VARCHAR(16) NOT NULL DEFAULT 'MEDIUM',
     status VARCHAR(24) NOT NULL DEFAULT 'TODO',
-    due_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ,
+    due_at TIMESTAMP WITH TIME ZONE,
+    completed_at TIMESTAMP WITH TIME ZONE,
     ai_generated BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_tasks_user ON tasks(user_id);
@@ -96,8 +96,8 @@ CREATE TABLE documents (
     expiry_date DATE,
     ai_summary TEXT,
     tags_json TEXT NOT NULL DEFAULT '[]',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_documents_user ON documents(user_id);
@@ -112,12 +112,12 @@ CREATE TABLE reminders (
     task_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
     title VARCHAR(200) NOT NULL,
     notes TEXT,
-    remind_at TIMESTAMPTZ NOT NULL,
+    remind_at TIMESTAMP WITH TIME ZONE NOT NULL,
     recurrence VARCHAR(24) NOT NULL DEFAULT 'NONE',
     status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
-    last_notified_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    last_notified_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_reminders_user ON reminders(user_id);
@@ -132,8 +132,8 @@ CREATE TABLE ai_action_proposals (
     action_type VARCHAR(48) NOT NULL,
     proposed_payload_json TEXT NOT NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    executed_at TIMESTAMPTZ
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    executed_at TIMESTAMP WITH TIME ZONE
 );
 
 CREATE INDEX idx_ai_proposals_user ON ai_action_proposals(user_id);
@@ -144,6 +144,6 @@ CREATE TABLE achievements (
     code VARCHAR(64) NOT NULL,
     title VARCHAR(120) NOT NULL,
     description TEXT,
-    unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    unlocked_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     UNIQUE (user_id, code)
 );

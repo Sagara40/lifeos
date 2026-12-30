@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String _defaultBaseUrl = String.fromEnvironment(
   'LIFEOS_API_URL',
-  defaultValue: kIsWeb ? 'http://localhost:8080/api/v1' : 'http://10.0.2.2:8080/api/v1',
+  defaultValue: 'https://lifeos-api-777809092912.asia-south1.run.app/api/v1',
 );
 
 final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
