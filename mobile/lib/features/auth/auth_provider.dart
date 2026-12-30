@@ -131,8 +131,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   String _extractError(DioException e) {
     final data = e.response?.data;
-    if (data is Map && data['message'] != null) {
-      return data['message'].toString();
+    if (data is Map) {
+      final fieldErrors = data['fieldErrors'];
+      if (fieldErrors is Map && fieldErrors.isNotEmpty) {
+        return fieldErrors.entries.map((kv) => '${kv.key}: ${kv.value}').join('\n');
+      }
+      if (data['message'] != null) {
+        return data['message'].toString();
+      }
     }
     return e.message ?? 'Network error. Check your backend connection.';
   }
