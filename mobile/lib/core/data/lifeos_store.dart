@@ -4,8 +4,10 @@ import '../network/api_client.dart';
 
 class LifeOsData {
   final Map<String, dynamic> profile;
+  final Map<String, dynamic> preferences;
   final List<Map<String, dynamic>> lifeEvents;
   final List<Map<String, dynamic>> tasks;
+  final List<Map<String, dynamic>> goals;
   final List<Map<String, dynamic>> documents;
   final List<Map<String, dynamic>> reminders;
   final List<Map<String, dynamic>> familyGroups;
@@ -14,8 +16,10 @@ class LifeOsData {
 
   const LifeOsData({
     required this.profile,
+    required this.preferences,
     required this.lifeEvents,
     required this.tasks,
+    required this.goals,
     required this.documents,
     required this.reminders,
     required this.familyGroups,
@@ -25,8 +29,10 @@ class LifeOsData {
 
   LifeOsData copyWith({
     Map<String, dynamic>? profile,
+    Map<String, dynamic>? preferences,
     List<Map<String, dynamic>>? lifeEvents,
     List<Map<String, dynamic>>? tasks,
+    List<Map<String, dynamic>>? goals,
     List<Map<String, dynamic>>? documents,
     List<Map<String, dynamic>>? reminders,
     List<Map<String, dynamic>>? familyGroups,
@@ -35,8 +41,10 @@ class LifeOsData {
   }) {
     return LifeOsData(
       profile: profile ?? this.profile,
+      preferences: preferences ?? this.preferences,
       lifeEvents: lifeEvents ?? this.lifeEvents,
       tasks: tasks ?? this.tasks,
+      goals: goals ?? this.goals,
       documents: documents ?? this.documents,
       reminders: reminders ?? this.reminders,
       familyGroups: familyGroups ?? this.familyGroups,
@@ -87,6 +95,13 @@ class LifeOsData {
         'dailyStreak': 12,
         'longestStreak': 19,
         'xpPoints': 1420,
+      },
+      preferences: {
+        'theme': 'DARK',
+        'pushNotifications': true,
+        'expiryAlerts': true,
+        'expiryLeadDays': 14,
+        'locale': 'en-IN',
       },
       lifeEvents: [
         {
@@ -148,6 +163,10 @@ class LifeOsData {
         {'id': 't-10', 'lifeEventId': 'ev-3', 'title': 'Pay quarterly advance tax installment', 'priority': 'URGENT', 'status': 'TODO', 'aiGenerated': false, 'dueAt': now.add(const Duration(days: 5)).toIso8601String()},
         {'id': 't-11', 'lifeEventId': 'ev-4', 'title': 'Book Honda service slot for Saturday 10 AM', 'priority': 'HIGH', 'status': 'TODO', 'aiGenerated': false, 'dueAt': now.add(const Duration(days: 2)).toIso8601String()},
         {'id': 't-12', 'lifeEventId': 'ev-5', 'title': 'Replace RO & HVAC air filters', 'priority': 'LOW', 'status': 'DONE', 'aiGenerated': false, 'dueAt': now.subtract(const Duration(days: 1)).toIso8601String()},
+      ],
+      goals: [
+        {'id': 'g-1', 'title': 'Emergency Fund Reserve', 'category': 'FINANCE', 'targetValue': 100.0, 'currentValue': 65.0, 'progressPercent': 65, 'unit': '%', 'status': 'ACTIVE'},
+        {'id': 'g-2', 'title': '10K Morning Run Training', 'category': 'HEALTH', 'targetValue': 100.0, 'currentValue': 40.0, 'progressPercent': 40, 'unit': 'km', 'status': 'ACTIVE'},
       ],
       documents: [
         {
@@ -240,16 +259,21 @@ class LifeOsStore extends StateNotifier<AsyncValue<LifeOsData>> {
       final dash = await _dio.get('/dashboard');
       final eventsRes = await _dio.get('/life-events');
       final tasksRes = await _dio.get('/tasks');
+      final goalsRes = await _dio.get('/goals');
       final docsRes = await _dio.get('/documents');
       final remRes = await _dio.get('/reminders');
       final famRes = await _dio.get('/family/groups');
       final invRes = await _dio.get('/family/invitations/pending');
+      final prefRes = await _dio.get('/preferences');
 
       final d = Map<String, dynamic>.from(dash.data);
+      final goalsData = goalsRes.data is Map ? (goalsRes.data['items'] as List? ?? []) : (goalsRes.data as List? ?? []);
       state = AsyncValue.data(LifeOsData(
         profile: Map<String, dynamic>.from(d['profile'] ?? {}),
+        preferences: Map<String, dynamic>.from(prefRes.data ?? {}),
         lifeEvents: List<Map<String, dynamic>>.from((eventsRes.data as List).map((e) => Map<String, dynamic>.from(e))),
         tasks: List<Map<String, dynamic>>.from((tasksRes.data as List).map((e) => Map<String, dynamic>.from(e))),
+        goals: List<Map<String, dynamic>>.from(goalsData.map((e) => Map<String, dynamic>.from(e))),
         documents: List<Map<String, dynamic>>.from((docsRes.data as List).map((e) => Map<String, dynamic>.from(e))),
         reminders: List<Map<String, dynamic>>.from((remRes.data as List).map((e) => Map<String, dynamic>.from(e))),
         familyGroups: List<Map<String, dynamic>>.from((famRes.data as List).map((e) => Map<String, dynamic>.from(e))),
@@ -366,6 +390,94 @@ class LifeOsStore extends StateNotifier<AsyncValue<LifeOsData>> {
     state = AsyncValue.data(cur.copyWith(lifeEvents: [ev, ...cur.lifeEvents]));
   }
 
+  Future<void> updateLifeEvent(String id, String title, String description, String category) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      await _dio.put('/life-events/$id', data: {
+        'title': title,
+        'description': description,
+        'category': category,
+      });
+      await refresh();
+      return;
+    }
+    final updated = cur.lifeEvents.map((e) {
+      if (e['id'] == id) return {...e, 'title': title, 'description': description, 'category': category};
+      return e;
+    }).toList();
+    state = AsyncValue.data(cur.copyWith(lifeEvents: updated));
+  }
+
+  Future<void> deleteLifeEvent(String id) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      await _dio.delete('/life-events/$id');
+      await refresh();
+      return;
+    }
+    state = AsyncValue.data(cur.copyWith(lifeEvents: cur.lifeEvents.where((e) => e['id'] != id).toList()));
+  }
+
+  Future<void> createGoal(String title, String category, double targetValue, String unit) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      await _dio.post('/goals', data: {
+        'title': title,
+        'category': category,
+        'targetValue': targetValue,
+        'currentValue': 0.0,
+        'unit': unit,
+      });
+      await refresh();
+      return;
+    }
+    final g = {
+      'id': 'g-${DateTime.now().millisecondsSinceEpoch}',
+      'title': title,
+      'category': category,
+      'targetValue': targetValue,
+      'currentValue': 0.0,
+      'progressPercent': 0,
+      'unit': unit,
+      'status': 'ACTIVE',
+    };
+    state = AsyncValue.data(cur.copyWith(goals: [g, ...cur.goals]));
+  }
+
+  Future<void> incrementGoal(String id, double delta) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      await _dio.patch('/goals/$id/progress', data: {'delta': delta});
+      await refresh();
+      return;
+    }
+    final updated = cur.goals.map((g) {
+      if (g['id'] == id) {
+        final next = ((g['currentValue'] as num).toDouble()) + delta;
+        final target = (g['targetValue'] as num).toDouble();
+        final pct = target <= 0 ? 0 : ((next * 100) / target).round().clamp(0, 100);
+        return {...g, 'currentValue': next, 'progressPercent': pct, 'status': next >= target ? 'COMPLETED' : 'ACTIVE'};
+      }
+      return g;
+    }).toList();
+    state = AsyncValue.data(cur.copyWith(goals: updated));
+  }
+
+  Future<void> deleteGoal(String id) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      await _dio.delete('/goals/$id');
+      await refresh();
+      return;
+    }
+    state = AsyncValue.data(cur.copyWith(goals: cur.goals.where((g) => g['id'] != id).toList()));
+  }
+
   Future<void> addDemoDocument(String title, String category, String fileName, int size, String? expiryDate) async {
     final cur = state.valueOrNull;
     if (cur == null) return;
@@ -379,6 +491,19 @@ class LifeOsStore extends StateNotifier<AsyncValue<LifeOsData>> {
       'aiSummary': null,
     };
     state = AsyncValue.data(cur.copyWith(documents: [doc, ...cur.documents]));
+  }
+
+  Future<String?> downloadDocumentPreview(String docId) async {
+    if (_demo) return null;
+    try {
+      final res = await _dio.get<List<int>>('/documents/$docId/download',
+          options: Options(responseType: ResponseType.bytes));
+      final bytes = res.data;
+      if (bytes == null || bytes.isEmpty) return null;
+      return String.fromCharCodes(bytes.take(800));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> summarizeDocument(String docId) async {
@@ -574,10 +699,26 @@ class LifeOsStore extends StateNotifier<AsyncValue<LifeOsData>> {
     state = AsyncValue.data(cur.copyWith(pendingInvites: remaining, familyGroups: [...cur.familyGroups, newGroup]));
   }
 
-  void updateProfileName(String newName) {
+  Future<void> updateProfileName(String newName) async {
     final cur = state.valueOrNull;
     if (cur == null || newName.trim().isEmpty) return;
+    if (!_demo) {
+      final res = await _dio.put('/auth/profile', data: {'fullName': newName.trim()});
+      state = AsyncValue.data(cur.copyWith(profile: Map<String, dynamic>.from(res.data)));
+      return;
+    }
     state = AsyncValue.data(cur.copyWith(profile: {...cur.profile, 'fullName': newName.trim()}));
+  }
+
+  Future<void> updatePreferences(Map<String, dynamic> prefs) async {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    if (!_demo) {
+      final res = await _dio.put('/preferences', data: prefs);
+      state = AsyncValue.data(cur.copyWith(preferences: Map<String, dynamic>.from(res.data)));
+      return;
+    }
+    state = AsyncValue.data(cur.copyWith(preferences: prefs));
   }
 
   Future<void> applyDemoAiProposal(Map<String, dynamic> proposal) async {

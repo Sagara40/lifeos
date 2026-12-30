@@ -15,9 +15,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _pushNotifications = true;
   bool _biometricLock = false;
-  bool _expiryAlerts = true;
 
   void _editBackendUrl() {
     final ctrl = TextEditingController(text: ref.read(apiBaseUrlProvider));
@@ -25,7 +23,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Backend API URL'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'API Base URL')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'API Base URL')),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  label: const Text('Cloud Run Prod'),
+                  onPressed: () => ctrl.text = ApiEnvironments.production,
+                ),
+                ActionChip(
+                  label: const Text('Localhost'),
+                  onPressed: () => ctrl.text = ApiEnvironments.localWeb,
+                ),
+              ],
+            ),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
@@ -46,6 +63,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final apiUrl = ref.watch(apiBaseUrlProvider);
     final isDemo = ref.watch(isDemoModeProvider);
+    final data = ref.watch(lifeOsStoreProvider).valueOrNull;
+    final prefs = data?.preferences ?? {'pushNotifications': true, 'expiryAlerts': true, 'expiryLeadDays': 14};
+    final pushNotifications = prefs['pushNotifications'] == true;
+    final expiryAlerts = prefs['expiryAlerts'] == true;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -61,7 +82,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: const Text('Dark Theme (Obsidian)', style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: const Text('Switch between Obsidian Dark and Alabaster Light'),
               value: isDark,
-              onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
+              onChanged: (_) async {
+                await ref.read(themeModeProvider.notifier).toggle();
+                await ref.read(lifeOsStoreProvider.notifier).updatePreferences({
+                  ...prefs,
+                  'theme': isDark ? 'LIGHT' : 'DARK',
+                });
+              },
             ),
           ),
           const SizedBox(height: 18),
@@ -74,16 +101,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(LucideIcons.bellRing, color: LifeOsColors.cyan),
                   title: const Text('Smart Push Reminders (FCM)', style: TextStyle(fontWeight: FontWeight.w700)),
-                  value: _pushNotifications,
-                  onChanged: (v) => setState(() => _pushNotifications = v),
+                  value: pushNotifications,
+                  onChanged: (v) => ref.read(lifeOsStoreProvider.notifier).updatePreferences({
+                    ...prefs,
+                    'pushNotifications': v,
+                  }),
                 ),
                 const Divider(),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(LucideIcons.alertTriangle, color: LifeOsColors.amber),
                   title: const Text('14-Day Document Expiry Alerts', style: TextStyle(fontWeight: FontWeight.w700)),
-                  value: _expiryAlerts,
-                  onChanged: (v) => setState(() => _expiryAlerts = v),
+                  value: expiryAlerts,
+                  onChanged: (v) => ref.read(lifeOsStoreProvider.notifier).updatePreferences({
+                    ...prefs,
+                    'expiryAlerts': v,
+                  }),
                 ),
                 const Divider(),
                 SwitchListTile(
@@ -114,9 +147,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(LucideIcons.sparkles, color: LifeOsColors.cyan),
-                  title: Text(isDemo ? 'Mode: Interactive Demo Data' : 'Mode: Live Cloud Run Backend',
+                  title: Text(isDemo ? 'Mode: Interactive Demo Data' : 'Mode: Live Spring Boot Backend',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Switch to Demo Space or Sign In for Live Sync'),
+                  subtitle: const Text('All changes persist to PostgreSQL in Live Mode'),
                 ),
               ],
             ),

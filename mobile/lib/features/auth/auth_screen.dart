@@ -38,9 +38,28 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Backend API URL'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(hintText: 'https://your-api.run.app/api/v1'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(hintText: 'https://your-api.run.app/api/v1'),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  label: const Text('Cloud Run Prod'),
+                  onPressed: () => ctrl.text = ApiEnvironments.production,
+                ),
+                ActionChip(
+                  label: const Text('Localhost'),
+                  onPressed: () => ctrl.text = ApiEnvironments.localWeb,
+                ),
+              ],
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

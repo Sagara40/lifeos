@@ -41,8 +41,13 @@ class AuthState {
   bool get isAuthenticated => user != null;
 }
 
-final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref);
+final StateNotifierProvider<AuthNotifier, AuthState> authProvider =
+    StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+  final notifier = AuthNotifier(ref);
+  ref.listen<int>(sessionExpiredSignalProvider, (_, __) {
+    notifier.forceLocalLogout();
+  });
+  return notifier;
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
@@ -53,7 +58,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> restoreSession() async {
     final storage = ref.read(secureStorageProvider);
-    final token = await storage.read(key: 'lifeos_jwt');
+    final token = await storage.read(key: kAccessTokenKey);
     if (token == null || token.isEmpty) {
       state = const AuthState(loading: false);
       return;
@@ -64,7 +69,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState(loading: false, user: UserProfile.fromJson(res.data));
       await ref.read(lifeOsStoreProvider.notifier).refresh();
     } catch (_) {
-      await storage.delete(key: 'lifeos_jwt');
+      await storage.delete(key: kAccessTokenKey);
+      await storage.delete(key: kRefreshTokenKey);
       state = const AuthState(loading: false);
     }
   }
@@ -75,6 +81,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = AuthState(loading: false, user: UserProfile.fromJson(sampleProfile));
   }
 
+  Future<void> _persistAuth(Map<String, dynamic> data) async {
+    final storage = ref.read(secureStorageProvider);
+    await storage.write(key: kAccessTokenKey, value: data['accessToken']);
+    if (data['refreshToken'] != null) {
+      await storage.write(key: kRefreshTokenKey, value: data['refreshToken']);
+    }
+    ref.read(isDemoModeProvider.notifier).state = false;
+    state = AuthState(loading: false, user: UserProfile.fromJson(data['user']));
+    await ref.read(lifeOsStoreProvider.notifier).refresh();
+  }
+
   Future<bool> login(String email, String password) async {
     state = const AuthState(loading: true);
     try {
@@ -82,13 +99,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'email': email.trim(),
         'password': password,
       });
-      await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
-      ref.read(isDemoModeProvider.notifier).state = false;
-      state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
-      await ref.read(lifeOsStoreProvider.notifier).refresh();
+      await _persistAuth(Map<String, dynamic>.from(res.data));
       return true;
     } on DioException catch (e) {
-      state = AuthState(loading: false, error: _extractError(e));
+      state = AuthState(loading: false, error: extractApiError(e));
       return false;
     }
   }
@@ -101,13 +115,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'password': password,
         'fullName': fullName.trim(),
       });
-      await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
-      ref.read(isDemoModeProvider.notifier).state = false;
-      state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
-      await ref.read(lifeOsStoreProvider.notifier).refresh();
+      await _persistAuth(Map<String, dynamic>.from(res.data));
       return true;
     } on DioException catch (e) {
-      state = AuthState(loading: false, error: _extractError(e));
+      state = AuthState(loading: false, error: extractApiError(e));
       return false;
     }
   }
@@ -128,10 +139,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final res = await ref.read(dioProvider).post('/auth/oauth/google', data: {
         'idToken': auth.idToken,
       });
-      await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
-      ref.read(isDemoModeProvider.notifier).state = false;
-      state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
-      await ref.read(lifeOsStoreProvider.notifier).refresh();
+      await _persistAuth(Map<String, dynamic>.from(res.data));
       return true;
     } catch (e) {
       state = AuthState(loading: false, error: 'Google Sign-In failed: $e');
@@ -140,22 +148,24 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    await ref.read(secureStorageProvider).delete(key: 'lifeos_jwt');
+    final storage = ref.read(secureStorageProvider);
+    final isDemo = ref.read(isDemoModeProvider);
+    if (!isDemo) {
+      try {
+        final refreshToken = await storage.read(key: kRefreshTokenKey);
+        await ref.read(dioProvider).post('/auth/logout', data: {
+          if (refreshToken != null) 'refreshToken': refreshToken,
+        });
+      } catch (_) {}
+    }
+    await storage.delete(key: kAccessTokenKey);
+    await storage.delete(key: kRefreshTokenKey);
     ref.read(isDemoModeProvider.notifier).state = false;
     state = const AuthState(loading: false);
   }
 
-  String _extractError(DioException e) {
-    final data = e.response?.data;
-    if (data is Map) {
-      final fieldErrors = data['fieldErrors'];
-      if (fieldErrors is Map && fieldErrors.isNotEmpty) {
-        return fieldErrors.entries.map((kv) => '${kv.key}: ${kv.value}').join('\n');
-      }
-      if (data['message'] != null) {
-        return data['message'].toString();
-      }
-    }
-    return e.message ?? 'Network error. Check your backend connection.';
+  void forceLocalLogout() {
+    ref.read(isDemoModeProvider.notifier).state = false;
+    state = const AuthState(loading: false, error: 'Session expired. Please sign in again.');
   }
 }

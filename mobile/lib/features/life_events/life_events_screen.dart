@@ -189,7 +189,17 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 CategoryBadge(category: ev['category'] ?? 'PERSONAL'),
-                                Text('$pct%', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                Row(
+                                  children: [
+                                    Text('$pct%', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    IconButton(
+                                      tooltip: 'Delete Event',
+                                      icon: const Icon(LucideIcons.trash2, size: 17, color: LifeOsColors.coral),
+                                      onPressed: () =>
+                                          ref.read(lifeOsStoreProvider.notifier).deleteLifeEvent(evId),
+                                    ),
+                                  ],
+                                ),
                               ],
                             ),
                             const SizedBox(height: 10),
