@@ -61,8 +61,10 @@ String extractApiError(Object error) {
       }
     }
     if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.connectionError) {
-      return 'Unable to reach LifeOS server. Please check your connection.';
+      return 'Server took too long to respond (waking up). Please tap again.';
     }
     return error.message ?? 'Unexpected network error';
   }
@@ -75,15 +77,15 @@ final dioProvider = Provider<Dio>((ref) {
 
   final dio = Dio(BaseOptions(
     baseUrl: baseUrl,
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 20),
+    connectTimeout: const Duration(seconds: 60),
+    receiveTimeout: const Duration(seconds: 60),
     headers: {'Content-Type': 'application/json'},
   ));
 
   final refreshDio = Dio(BaseOptions(
     baseUrl: baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
+    connectTimeout: const Duration(seconds: 45),
+    receiveTimeout: const Duration(seconds: 45),
     headers: {'Content-Type': 'application/json'},
   ));
 
