@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../../core/data/lifeos_store.dart';
 import '../../core/network/api_client.dart';
 
 class UserProfile {
@@ -59,22 +60,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     try {
       final res = await ref.read(dioProvider).get('/auth/me');
+      ref.read(isDemoModeProvider.notifier).state = false;
       state = AuthState(loading: false, user: UserProfile.fromJson(res.data));
+      await ref.read(lifeOsStoreProvider.notifier).refresh();
     } catch (_) {
       await storage.delete(key: 'lifeos_jwt');
       state = const AuthState(loading: false);
     }
   }
 
+  void enterDemoMode() {
+    ref.read(lifeOsStoreProvider.notifier).loadDemoData();
+    final sampleProfile = LifeOsData.sample().profile;
+    state = AuthState(loading: false, user: UserProfile.fromJson(sampleProfile));
+  }
+
   Future<bool> login(String email, String password) async {
     state = const AuthState(loading: true);
     try {
       final res = await ref.read(dioProvider).post('/auth/login', data: {
-        'email': email,
+        'email': email.trim(),
         'password': password,
       });
       await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
+      ref.read(isDemoModeProvider.notifier).state = false;
       state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
+      await ref.read(lifeOsStoreProvider.notifier).refresh();
       return true;
     } on DioException catch (e) {
       state = AuthState(loading: false, error: _extractError(e));
@@ -86,12 +97,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = const AuthState(loading: true);
     try {
       final res = await ref.read(dioProvider).post('/auth/register', data: {
-        'email': email,
+        'email': email.trim(),
         'password': password,
-        'fullName': fullName,
+        'fullName': fullName.trim(),
       });
       await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
+      ref.read(isDemoModeProvider.notifier).state = false;
       state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
+      await ref.read(lifeOsStoreProvider.notifier).refresh();
       return true;
     } on DioException catch (e) {
       state = AuthState(loading: false, error: _extractError(e));
@@ -116,7 +129,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'idToken': auth.idToken,
       });
       await ref.read(secureStorageProvider).write(key: 'lifeos_jwt', value: res.data['accessToken']);
+      ref.read(isDemoModeProvider.notifier).state = false;
       state = AuthState(loading: false, user: UserProfile.fromJson(res.data['user']));
+      await ref.read(lifeOsStoreProvider.notifier).refresh();
       return true;
     } catch (e) {
       state = AuthState(loading: false, error: 'Google Sign-In failed: $e');
@@ -126,6 +141,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     await ref.read(secureStorageProvider).delete(key: 'lifeos_jwt');
+    ref.read(isDemoModeProvider.notifier).state = false;
     state = const AuthState(loading: false);
   }
 

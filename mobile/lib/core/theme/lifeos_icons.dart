@@ -46,4 +46,19 @@ class LucideIcons {
   static const IconData moon = Icons.dark_mode_outlined;
   static const IconData logOut = Icons.logout_rounded;
   static const IconData layoutDashboard = Icons.dashboard_outlined;
+  static const IconData settings = Icons.settings_outlined;
+  static const IconData search = Icons.search_rounded;
+  static const IconData calendar = Icons.calendar_today_outlined;
+  static const IconData clock = Icons.schedule_rounded;
+  static const IconData layers = Icons.layers_outlined;
+  static const IconData listTodo = Icons.checklist_rounded;
+  static const IconData chevronRight = Icons.chevron_right_rounded;
+  static const IconData eye = Icons.visibility_outlined;
+  static const IconData shield = Icons.shield_outlined;
+  static const IconData sliders = Icons.tune_rounded;
+  static const IconData refresh = Icons.refresh_rounded;
+  static const IconData arrowRight = Icons.arrow_forward_rounded;
+  static const IconData info = Icons.info_outline_rounded;
+  static const IconData edit = Icons.edit_outlined;
+  static const IconData zap = Icons.bolt_rounded;
 }

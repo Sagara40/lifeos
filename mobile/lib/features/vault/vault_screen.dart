@@ -4,21 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
+import '../../core/data/lifeos_store.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/lifeos_icons.dart';
 import '../../core/theme/lifeos_theme.dart';
 import '../../core/widgets/premium_widgets.dart';
-import '../dashboard/dashboard_screen.dart';
-
-final vaultDocumentsProvider = FutureProvider.family<List<Map<String, dynamic>>, String?>((ref, category) async {
-  final res = await ref.read(dioProvider).get(
-        '/documents',
-        queryParameters: category == null ? null : {'category': category},
-      );
-  return List<Map<String, dynamic>>.from(
-    (res.data as List).map((e) => Map<String, dynamic>.from(e)),
-  );
-});
 
 class VaultScreen extends ConsumerStatefulWidget {
   const VaultScreen({super.key});
@@ -29,15 +19,20 @@ class VaultScreen extends ConsumerStatefulWidget {
 
 class _VaultScreenState extends ConsumerState<VaultScreen> {
   String? _selectedCategory;
+  String _search = '';
   final _categories = const ['ALL', 'IDENTITY', 'INSURANCE', 'FINANCE', 'VEHICLE', 'HOME', 'TRAVEL', 'MEDICAL'];
 
   Future<void> _uploadDocument() async {
-    final files = await FilePicker.pickFiles();
-    if (files.isEmpty) return;
-    final picked = files.first;
+    final isDemo = ref.read(isDemoModeProvider);
+    PlatformFile? picked;
+    if (!isDemo) {
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+      picked = files.first;
+    }
 
     if (!mounted) return;
-    final titleCtrl = TextEditingController(text: picked.name);
+    final titleCtrl = TextEditingController(text: picked?.name ?? 'Policy Document.pdf');
     final expiryCtrl = TextEditingController();
     String category = 'IDENTITY';
 
@@ -76,25 +71,38 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: () async {
-                  final MultipartFile mf;
-                  if (kIsWeb) {
-                    final bytes = await picked.readAsBytes();
-                    mf = MultipartFile.fromBytes(bytes, filename: picked.name);
-                  } else if (picked.path != null) {
-                    mf = await MultipartFile.fromFile(picked.path!, filename: picked.name);
+                  final file = picked;
+                  if (isDemo || file == null) {
+                    await ref.read(lifeOsStoreProvider.notifier).addDemoDocument(
+                          titleCtrl.text.trim(),
+                          category,
+                          '${titleCtrl.text.trim().toLowerCase().replaceAll(' ', '_')}.pdf',
+                          512000,
+                          expiryCtrl.text.trim().isEmpty ? null : expiryCtrl.text.trim(),
+                        );
                   } else {
-                    return;
+                    final MultipartFile mf;
+                    if (kIsWeb) {
+                      final bytes = await file.readAsBytes();
+                      mf = MultipartFile.fromBytes(bytes, filename: file.name);
+                    } else if (file.path != null) {
+                      mf = await MultipartFile.fromFile(file.path!, filename: file.name);
+                    } else {
+                      return;
+                    }
+                    final form = FormData.fromMap({
+                      'file': mf,
+                      'title': titleCtrl.text.trim(),
+                      'category': category,
+                      if (expiryCtrl.text.trim().isNotEmpty) 'expiryDate': expiryCtrl.text.trim(),
+                    });
+                    await ref.read(dioProvider).post('/documents/upload', data: form);
+                    await ref.read(lifeOsStoreProvider.notifier).refresh();
                   }
-                  final form = FormData.fromMap({
-                    'file': mf,
-                    'title': titleCtrl.text.trim(),
-                    'category': category,
-                    if (expiryCtrl.text.trim().isNotEmpty) 'expiryDate': expiryCtrl.text.trim(),
-                  });
-                  await ref.read(dioProvider).post('/documents/upload', data: form);
-                  ref.invalidate(vaultDocumentsProvider(_selectedCategory));
-                  ref.invalidate(dashboardProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    LifeOsFeedback.showSuccess(context, 'Document saved to Vault');
+                  }
                 },
                 icon: const Icon(LucideIcons.uploadCloud),
                 label: const Text('Upload & Encrypt'),
@@ -106,15 +114,63 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     );
   }
 
-  Future<void> _summarize(String docId) async {
-    HapticFeedback.lightImpact();
-    await ref.read(dioProvider).post('/documents/$docId/summarize');
-    ref.invalidate(vaultDocumentsProvider(_selectedCategory));
+  void _previewDocument(Map<String, dynamic> doc) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                CategoryBadge(category: doc['category'] ?? 'OTHER'),
+                if (doc['expiryDate'] != null)
+                  Text('Expires ${doc['expiryDate']}',
+                      style: const TextStyle(color: LifeOsColors.amber, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(doc['title'] ?? '', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text('File: ${doc['fileName']}', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: LifeOsColors.cyan.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                doc['aiSummary'] ?? 'Tap "AI Summarize" to generate an intelligent summary of this document.',
+                style: const TextStyle(fontSize: 13, height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await ref.read(lifeOsStoreProvider.notifier).summarizeDocument(doc['id'].toString());
+                  if (mounted) LifeOsFeedback.showSuccess(context, 'AI summary updated');
+                },
+                icon: const Icon(LucideIcons.sparkles),
+                label: const Text('AI Summarize'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final asyncDocs = ref.watch(vaultDocumentsProvider(_selectedCategory));
+    final asyncData = ref.watch(lifeOsStoreProvider);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -124,6 +180,17 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: TextField(
+              onChanged: (v) => setState(() => _search = v),
+              decoration: const InputDecoration(
+                hintText: 'Search documents...',
+                prefixIcon: Icon(LucideIcons.search, size: 18),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           SizedBox(
             height: 46,
             child: ListView.separated(
@@ -144,17 +211,28 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
           ),
           const SizedBox(height: 10),
           Expanded(
-            child: asyncDocs.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
-              data: (docs) {
+            child: asyncData.when(
+              loading: () => const LoadingSkeletonList(),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: ErrorStateCard(message: e.toString(), onRetry: () => ref.read(lifeOsStoreProvider.notifier).refresh()),
+              ),
+              data: (data) {
+                final docs = data.documents.where((d) {
+                  final matchCat = _selectedCategory == null ||
+                      (d['category'] ?? '').toString().toUpperCase() == _selectedCategory;
+                  final matchSearch = _search.isEmpty ||
+                      (d['title'] ?? '').toString().toLowerCase().contains(_search.toLowerCase());
+                  return matchCat && matchSearch;
+                }).toList();
+
                 if (docs.isEmpty) {
                   return ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
                       EmptyStateCard(
                         icon: LucideIcons.folderLock,
-                        title: 'Your Document Vault is empty',
+                        title: 'No documents found',
                         subtitle: 'Store passports, insurance policies, vehicle papers & get AI summaries + expiry alerts.',
                         actionLabel: 'Upload Document',
                         onAction: _uploadDocument,
@@ -163,7 +241,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: () => ref.refresh(vaultDocumentsProvider(_selectedCategory).future),
+                  onRefresh: () => ref.read(lifeOsStoreProvider.notifier).refresh(),
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(18, 6, 18, 96),
                     itemCount: docs.length,
@@ -172,6 +250,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       final d = docs[i];
                       final sizeKb = (((d['fileSize'] ?? 0) as num) / 1024).toStringAsFixed(1);
                       return GlassCard(
+                        onTap: () => _previewDocument(d),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -212,17 +291,16 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 TextButton.icon(
-                                  onPressed: () => _summarize(d['id'].toString()),
+                                  onPressed: () async {
+                                    HapticFeedback.lightImpact();
+                                    await ref.read(lifeOsStoreProvider.notifier).summarizeDocument(d['id'].toString());
+                                  },
                                   icon: const Icon(LucideIcons.sparkles, size: 15),
                                   label: Text(d['aiSummary'] == null ? 'AI Summarize' : 'Refresh Summary'),
                                 ),
                                 IconButton(
                                   tooltip: 'Delete',
-                                  onPressed: () async {
-                                    await ref.read(dioProvider).delete('/documents/${d['id']}');
-                                    ref.invalidate(vaultDocumentsProvider(_selectedCategory));
-                                    ref.invalidate(dashboardProvider);
-                                  },
+                                  onPressed: () => ref.read(lifeOsStoreProvider.notifier).deleteDocument(d['id'].toString()),
                                   icon: const Icon(LucideIcons.trash2, size: 18, color: LifeOsColors.coral),
                                 ),
                               ],

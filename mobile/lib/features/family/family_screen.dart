@@ -1,23 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
-import '../../core/network/api_client.dart';
+import '../../core/data/lifeos_store.dart';
+import '../../core/theme/lifeos_icons.dart';
 import '../../core/theme/lifeos_theme.dart';
 import '../../core/widgets/premium_widgets.dart';
-
-final familyGroupsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final res = await ref.read(dioProvider).get('/family/groups');
-  return List<Map<String, dynamic>>.from(
-    (res.data as List).map((e) => Map<String, dynamic>.from(e)),
-  );
-});
-
-final pendingInvitesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final res = await ref.read(dioProvider).get('/family/invitations/pending');
-  return List<Map<String, dynamic>>.from(
-    (res.data as List).map((e) => Map<String, dynamic>.from(e)),
-  );
-});
 
 class FamilyScreen extends ConsumerWidget {
   const FamilyScreen({super.key});
@@ -28,15 +14,17 @@ class FamilyScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Create Family Space'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'e.g. Rivera Household')),
+        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'e.g. Mehta Household')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
               if (ctrl.text.trim().isEmpty) return;
-              await ref.read(dioProvider).post('/family/groups', data: {'name': ctrl.text.trim()});
-              ref.invalidate(familyGroupsProvider);
-              if (ctx.mounted) Navigator.pop(ctx);
+              await ref.read(lifeOsStoreProvider.notifier).createFamilyGroup(ctrl.text.trim());
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+                LifeOsFeedback.showSuccess(context, 'Family space created');
+              }
             },
             child: const Text('Create'),
           ),
@@ -88,14 +76,13 @@ class FamilyScreen extends ConsumerWidget {
               FilledButton(
                 onPressed: () async {
                   if (emailCtrl.text.trim().isEmpty) return;
-                  await ref.read(dioProvider).post('/family/groups/$groupId/invite', data: {
-                    'email': emailCtrl.text.trim(),
-                    'role': role,
-                    'canViewDocuments': canViewDocs,
-                    'canEditTasks': canEditTasks,
-                  });
-                  ref.invalidate(familyGroupsProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  await ref
+                      .read(lifeOsStoreProvider.notifier)
+                      .inviteFamilyMember(groupId, emailCtrl.text.trim(), role, canViewDocs, canEditTasks);
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    LifeOsFeedback.showSuccess(context, 'Invitation sent');
+                  }
                 },
                 child: const Text('Send Invitation'),
               ),
@@ -108,79 +95,70 @@ class FamilyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asyncGroups = ref.watch(familyGroupsProvider);
-    final asyncInvites = ref.watch(pendingInvitesProvider);
+    final asyncData = ref.watch(lifeOsStoreProvider);
 
     return Scaffold(
+      appBar: AppBar(title: const Text('Family Sharing')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _createGroup(context, ref),
         icon: const Icon(LucideIcons.users),
         label: const Text('New Group'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(familyGroupsProvider);
-          ref.invalidate(pendingInvitesProvider);
-        },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
-          children: [
-            asyncInvites.when(
-              data: (invites) {
-                if (invites.isEmpty) return const SizedBox.shrink();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Pending Invitations',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    ...invites.map((inv) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: GlassCard(
-                            child: Row(
-                              children: [
-                                const Icon(LucideIcons.mailPlus, color: LifeOsColors.cyan),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text('Invited as ${inv['role']}',
-                                      style: const TextStyle(fontWeight: FontWeight.w600)),
+      body: asyncData.when(
+        loading: () => const LoadingSkeletonList(),
+        error: (e, _) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: ErrorStateCard(message: e.toString(), onRetry: () => ref.read(lifeOsStoreProvider.notifier).refresh()),
+        ),
+        data: (data) {
+          final invites = data.pendingInvites;
+          final groups = data.familyGroups;
+
+          return RefreshIndicator(
+            onRefresh: () => ref.read(lifeOsStoreProvider.notifier).refresh(),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
+              children: [
+                if (invites.isNotEmpty) ...[
+                  Text('Pending Invitations',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  ...invites.map((inv) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: GlassCard(
+                          child: Row(
+                            children: [
+                              const Icon(LucideIcons.mailPlus, color: LifeOsColors.cyan),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  '${inv['groupName'] ?? 'Family Group'} (${inv['role']})',
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
                                 ),
-                                FilledButton(
-                                  onPressed: () async {
-                                    await ref
-                                        .read(dioProvider)
-                                        .post('/family/invitations/${inv['inviteToken']}/accept');
-                                    ref.invalidate(pendingInvitesProvider);
-                                    ref.invalidate(familyGroupsProvider);
-                                  },
-                                  child: const Text('Accept'),
-                                ),
-                              ],
-                            ),
+                              ),
+                              FilledButton(
+                                onPressed: () async {
+                                  await ref.read(lifeOsStoreProvider.notifier).acceptInvite(inv['inviteToken'].toString());
+                                  if (context.mounted) LifeOsFeedback.showSuccess(context, 'Joined family group');
+                                },
+                                child: const Text('Accept'),
+                              ),
+                            ],
                           ),
-                        )),
-                    const SizedBox(height: 12),
-                  ],
-                );
-              },
-              loading: () => const SizedBox.shrink(),
-              error: (_, __) => const SizedBox.shrink(),
-            ),
-            asyncGroups.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Text('Error: $e'),
-              data: (groups) {
-                if (groups.isEmpty) {
-                  return EmptyStateCard(
+                        ),
+                      )),
+                  const SizedBox(height: 12),
+                ],
+                if (groups.isEmpty)
+                  EmptyStateCard(
                     icon: LucideIcons.users,
                     title: 'No family spaces yet',
                     subtitle: 'Create a shared household space to collaborate on tasks and documents with granular permissions.',
                     actionLabel: 'Create Family Space',
                     onAction: () => _createGroup(context, ref),
-                  );
-                }
-                return Column(
-                  children: groups.map((g) {
+                  )
+                else
+                  ...groups.map((g) {
                     final members = List<Map<String, dynamic>>.from(
                       (g['members'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
                     );
@@ -230,25 +208,23 @@ class FamilyScreen extends ConsumerWidget {
                                                 : LucideIcons.fileLock,
                                             size: 18,
                                           ),
-                                          onPressed: () async {
-                                            await ref.read(dioProvider).patch(
-                                              '/family/members/${m['id']}/permissions',
-                                              data: {'canViewDocuments': !(m['canViewDocuments'] == true)},
-                                            );
-                                            ref.invalidate(familyGroupsProvider);
-                                          },
+                                          onPressed: () => ref
+                                              .read(lifeOsStoreProvider.notifier)
+                                              .toggleFamilyDocPermission(
+                                                m['id'].toString(),
+                                                m['canViewDocuments'] == true,
+                                              ),
                                         ),
                                 )),
                           ],
                         ),
                       ),
                     );
-                  }).toList(),
-                );
-              },
+                  }),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

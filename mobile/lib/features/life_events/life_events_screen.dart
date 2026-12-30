@@ -1,24 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
-import '../../core/network/api_client.dart';
+import '../../core/data/lifeos_store.dart';
+import '../../core/theme/lifeos_icons.dart';
 import '../../core/theme/lifeos_theme.dart';
 import '../../core/widgets/premium_widgets.dart';
-import '../dashboard/dashboard_screen.dart';
-
-final lifeEventsProvider = FutureProvider.family<List<Map<String, dynamic>>, String?>((ref, category) async {
-  final res = await ref.read(dioProvider).get(
-        '/life-events',
-        queryParameters: category == null ? null : {'category': category},
-      );
-  return List<Map<String, dynamic>>.from(
-    (res.data as List).map((e) => Map<String, dynamic>.from(e)),
-  );
-});
 
 class LifeEventsScreen extends ConsumerStatefulWidget {
-  const LifeEventsScreen({super.key});
+  final String? initialCategory;
+  const LifeEventsScreen({super.key, this.initialCategory});
 
   @override
   ConsumerState<LifeEventsScreen> createState() => _LifeEventsScreenState();
@@ -26,12 +16,26 @@ class LifeEventsScreen extends ConsumerStatefulWidget {
 
 class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
   String? _selectedCategory;
-  final _categories = const ['ALL', 'CAREER', 'FINANCE', 'TRAVEL', 'VEHICLE', 'HOME', 'EDUCATION', 'PERSONAL'];
+  final _categories = const ['ALL', 'CAREER', 'FINANCE', 'TRAVEL', 'VEHICLE', 'HOME', 'EDUCATION', 'HEALTH', 'PERSONAL'];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+  }
+
+  @override
+  void didUpdateWidget(covariant LifeEventsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCategory != oldWidget.initialCategory) {
+      setState(() => _selectedCategory = widget.initialCategory);
+    }
+  }
 
   void _createEventDialog() {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
-    String category = 'CAREER';
+    String category = _selectedCategory ?? 'CAREER';
 
     showModalBottomSheet(
       context: context,
@@ -63,14 +67,15 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
               FilledButton(
                 onPressed: () async {
                   if (titleCtrl.text.trim().isEmpty) return;
-                  await ref.read(dioProvider).post('/life-events', data: {
-                    'title': titleCtrl.text.trim(),
-                    'description': descCtrl.text.trim(),
-                    'category': category,
-                  });
-                  ref.invalidate(lifeEventsProvider(_selectedCategory));
-                  ref.invalidate(dashboardProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  await ref.read(lifeOsStoreProvider.notifier).createLifeEvent(
+                        titleCtrl.text.trim(),
+                        descCtrl.text.trim(),
+                        category,
+                      );
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    LifeOsFeedback.showSuccess(context, 'Life event created');
+                  }
                 },
                 child: const Text('Create Life Event'),
               ),
@@ -86,19 +91,17 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add Checklist Task'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Task title')),
+        title: const Text('Add Checklist Step'),
+        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Step title')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
               if (ctrl.text.trim().isEmpty) return;
-              await ref.read(dioProvider).post('/life-events/$eventId/tasks', data: {
-                'title': ctrl.text.trim(),
-                'priority': 'MEDIUM',
-              });
-              ref.invalidate(lifeEventsProvider(_selectedCategory));
-              ref.invalidate(dashboardProvider);
+              await ref.read(lifeOsStoreProvider.notifier).createTask(
+                    ctrl.text.trim(),
+                    lifeEventId: eventId,
+                  );
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('Add'),
@@ -110,7 +113,7 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final asyncEvents = ref.watch(lifeEventsProvider(_selectedCategory));
+    final asyncData = ref.watch(lifeOsStoreProvider);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -140,17 +143,25 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
           ),
           const SizedBox(height: 10),
           Expanded(
-            child: asyncEvents.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
-              data: (events) {
+            child: asyncData.when(
+              loading: () => const LoadingSkeletonList(),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: ErrorStateCard(message: e.toString(), onRetry: () => ref.read(lifeOsStoreProvider.notifier).refresh()),
+              ),
+              data: (data) {
+                final events = data.lifeEvents.where((ev) {
+                  return _selectedCategory == null ||
+                      (ev['category'] ?? '').toString().toUpperCase() == _selectedCategory;
+                }).toList();
+
                 if (events.isEmpty) {
                   return ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
                       EmptyStateCard(
                         icon: LucideIcons.compass,
-                        title: 'No life events yet',
+                        title: 'No life events here',
                         subtitle: 'Track career moves, travel, home projects, or vehicle renewals.',
                         actionLabel: 'Create Life Event',
                         onAction: _createEventDialog,
@@ -159,16 +170,15 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: () => ref.refresh(lifeEventsProvider(_selectedCategory).future),
+                  onRefresh: () => ref.read(lifeOsStoreProvider.notifier).refresh(),
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(18, 6, 18, 96),
                     itemCount: events.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, i) {
                       final ev = events[i];
-                      final tasks = List<Map<String, dynamic>>.from(
-                        (ev['tasks'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-                      );
+                      final evId = ev['id'].toString();
+                      final tasks = data.tasks.where((t) => t['lifeEventId'] == evId).toList();
                       final pct = (ev['progressPercent'] ?? 0) as int;
 
                       return GlassCard(
@@ -195,6 +205,7 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
                               child: LinearProgressIndicator(
                                 value: pct / 100.0,
                                 minHeight: 7,
+                                backgroundColor: CategoryMeta.of(ev['category'] ?? 'PERSONAL').color.withValues(alpha: 0.16),
                                 color: CategoryMeta.of(ev['category'] ?? 'PERSONAL').color,
                               ),
                             ),
@@ -204,9 +215,7 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
                               return InkWell(
                                 onTap: () async {
                                   HapticFeedback.selectionClick();
-                                  await ref.read(dioProvider).patch('/tasks/${t['id']}/toggle');
-                                  ref.invalidate(lifeEventsProvider(_selectedCategory));
-                                  ref.invalidate(dashboardProvider);
+                                  await ref.read(lifeOsStoreProvider.notifier).toggleTask(t['id'].toString());
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -237,7 +246,7 @@ class _LifeEventsScreenState extends ConsumerState<LifeEventsScreen> {
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton.icon(
-                                onPressed: () => _addTaskDialog(ev['id'].toString()),
+                                onPressed: () => _addTaskDialog(evId),
                                 icon: const Icon(LucideIcons.plus, size: 15),
                                 label: const Text('Add Step'),
                               ),

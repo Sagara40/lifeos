@@ -3,66 +3,73 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
-import '../../core/network/api_client.dart';
+import '../../core/data/lifeos_store.dart';
+import '../../core/theme/lifeos_icons.dart';
 import '../../core/theme/lifeos_theme.dart';
 import '../../core/widgets/premium_widgets.dart';
-
-final dashboardProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final res = await ref.read(dioProvider).get('/dashboard');
-  return Map<String, dynamic>.from(res.data);
-});
 
 class DashboardScreen extends ConsumerWidget {
   final void Function(String prompt) onAskAi;
   final VoidCallback onOpenReminders;
+  final VoidCallback onOpenTasks;
+  final VoidCallback onOpenProfile;
 
   const DashboardScreen({
     super.key,
     required this.onAskAi,
     required this.onOpenReminders,
+    required this.onOpenTasks,
+    required this.onOpenProfile,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asyncDash = ref.watch(dashboardProvider);
+    final asyncDash = ref.watch(lifeOsStoreProvider);
 
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(dashboardProvider.future),
+      onRefresh: () => ref.read(lifeOsStoreProvider.notifier).refresh(),
       child: asyncDash.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingSkeletonList(),
         error: (err, _) => ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            EmptyStateCard(
-              icon: LucideIcons.wifiOff,
+            ErrorStateCard(
               title: 'Unable to load dashboard',
-              subtitle: err.toString(),
-              actionLabel: 'Retry',
-              onAction: () => ref.invalidate(dashboardProvider),
+              message: err.toString(),
+              onRetry: () => ref.read(lifeOsStoreProvider.notifier).refresh(),
             ),
           ],
         ),
         data: (data) {
-          final profile = Map<String, dynamic>.from(data['profile'] ?? {});
-          final stats = Map<String, dynamic>.from(data['stats'] ?? {});
-          final categoryProgress = Map<String, dynamic>.from(data['categoryProgress'] ?? {});
-          final tasks = List<Map<String, dynamic>>.from(
-            (data['todayTasks'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-          );
-          final suggestions = List<Map<String, dynamic>>.from(
-            (data['suggestions'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-          );
-          final achievements = List<Map<String, dynamic>>.from(
-            (data['achievements'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-          );
-          final expiring = List<Map<String, dynamic>>.from(
-            (data['expiringDocuments'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)),
-          );
+          final profile = data.profile;
+          final stats = data.stats;
+          final categoryProgress = data.categoryProgress;
+          final tasks = data.tasks.take(6).toList();
+          final expiring = data.documents.where((d) => d['expiryDate'] != null).take(3).toList();
+          final achievements = data.achievements;
 
           final rate = (stats['completionRatePercent'] ?? 0) as int;
           final streak = (profile['dailyStreak'] ?? 0) as int;
           final xp = (profile['xpPoints'] ?? 0) as int;
+          final firstName = (profile['fullName'] ?? 'Friend').toString().split(' ').first;
+
+          final suggestions = [
+            {
+              'title': 'Onboarding & Career Goals',
+              'description': 'Plan your 30-60-90 day milestones with AI checklists.',
+              'suggestedPrompt': 'Joining a new company checklist',
+            },
+            {
+              'title': 'Annual Insurance Audit',
+              'description': 'Track motor & health policy renewals before they lapse.',
+              'suggestedPrompt': 'Renewing health & car insurance',
+            },
+            {
+              'title': 'Autumn Travel Readiness',
+              'description': 'Verify passport, bookings, and packing list in one tap.',
+              'suggestedPrompt': 'Plan an international trip',
+            },
+          ];
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
@@ -75,7 +82,7 @@ class DashboardScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Hello, ${(profile['fullName'] ?? 'Friend').toString().split(' ').first}',
+                          'Hello, $firstName',
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         Text(
@@ -85,7 +92,7 @@ class DashboardScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  StreakPill(streak: streak, xp: xp),
+                  StreakPill(streak: streak, xp: xp, onTap: onOpenProfile),
                 ],
               ),
               const SizedBox(height: 16),
@@ -124,21 +131,23 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${stats['completedTasks'] ?? 0} of ${stats['totalTasks'] ?? 0} tasks · ${stats['activeLifeEvents'] ?? 0} active events',
+                            '${stats['completedTasks']} of ${stats['totalTasks']} tasks · ${stats['activeLifeEvents']} active events',
                             style: const TextStyle(color: Colors.white70, fontSize: 13),
                           ),
                           const SizedBox(height: 14),
                           Wrap(
                             spacing: 8,
+                            runSpacing: 6,
                             children: [
                               _MetricChip(
                                 icon: LucideIcons.bellRing,
-                                label: '${stats['activeReminders'] ?? 0} Reminders',
+                                label: '${stats['activeReminders']} Reminders',
                                 onTap: onOpenReminders,
                               ),
                               _MetricChip(
-                                icon: LucideIcons.fileCheck,
-                                label: '${stats['totalDocuments'] ?? 0} Vault Docs',
+                                icon: LucideIcons.listTodo,
+                                label: '${stats['totalTasks']} Tasks',
+                                onTap: onOpenTasks,
                               ),
                             ],
                           ),
@@ -146,14 +155,14 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ),
                     SizedBox(
-                      width: 72,
-                      height: 72,
+                      width: 80,
+                      height: 80,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           CircularProgressIndicator(
                             value: rate / 100.0,
-                            strokeWidth: 7,
+                            strokeWidth: 6,
                             backgroundColor: Colors.white24,
                             valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
@@ -162,7 +171,7 @@ class DashboardScreen extends ConsumerWidget {
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
-                              fontSize: 15,
+                              fontSize: 14,
                             ),
                           ),
                         ],
@@ -215,7 +224,7 @@ class DashboardScreen extends ConsumerWidget {
                             x: i,
                             barRods: [
                               BarChartRodData(
-                                toY: (entry.value as num).toDouble(),
+                                toY: entry.value.toDouble(),
                                 width: 18,
                                 borderRadius: BorderRadius.circular(6),
                                 color: color,
@@ -235,10 +244,10 @@ class DashboardScreen extends ConsumerWidget {
                 children: [
                   Text('Today\'s Focus',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  Text('${tasks.length} items', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  TextButton(onPressed: onOpenTasks, child: const Text('View all')),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               if (tasks.isEmpty)
                 EmptyStateCard(
                   icon: LucideIcons.checkCircle2,
@@ -256,8 +265,7 @@ class DashboardScreen extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       onTap: () async {
                         HapticFeedback.lightImpact();
-                        await ref.read(dioProvider).patch('/tasks/${t['id']}/toggle');
-                        ref.invalidate(dashboardProvider);
+                        await ref.read(lifeOsStoreProvider.notifier).toggleTask(t['id'].toString());
                       },
                       child: Row(
                         children: [
@@ -277,8 +285,7 @@ class DashboardScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          if (t['aiGenerated'] == true)
-                            const Icon(LucideIcons.sparkles, size: 15, color: LifeOsColors.cyan),
+                          PriorityPill(priority: t['priority'] ?? 'MEDIUM'),
                         ],
                       ),
                     ),
@@ -315,63 +322,61 @@ class DashboardScreen extends ConsumerWidget {
                     )),
               ],
 
-              if (suggestions.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('AI Suggestions',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 132,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: suggestions.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (context, i) {
-                      final s = suggestions[i];
-                      return SizedBox(
-                        width: 250,
-                        child: GlassCard(
-                          onTap: () => onAskAi(s['suggestedPrompt'] ?? ''),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(LucideIcons.sparkles, size: 16, color: LifeOsColors.primary),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      s['title'] ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                    ),
+              const SizedBox(height: 16),
+              Text('AI Suggestions',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 132,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: suggestions.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (context, i) {
+                    final s = suggestions[i];
+                    return SizedBox(
+                      width: 250,
+                      child: GlassCard(
+                        onTap: () => onAskAi(s['suggestedPrompt'] ?? ''),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(LucideIcons.sparkles, size: 16, color: LifeOsColors.primary),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    s['title'] ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                   ),
-                                ],
-                              ),
-                              Text(
-                                s['description'] ?? '',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12, color: Colors.grey),
-                              ),
-                              const Text(
-                                'Tap to generate plan →',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: LifeOsColors.cyan,
                                 ),
+                              ],
+                            ),
+                            Text(
+                              s['description'] ?? '',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                            const Text(
+                              'Tap to generate plan →',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: LifeOsColors.cyan,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              ],
+              ),
 
               if (achievements.isNotEmpty) ...[
                 const SizedBox(height: 18),

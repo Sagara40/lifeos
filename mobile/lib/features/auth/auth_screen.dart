@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/lifeos_icons.dart';
 import '../../core/theme/lifeos_theme.dart';
 import '../../core/widgets/premium_widgets.dart';
 import 'auth_provider.dart';
+import 'register_screen.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -17,25 +18,18 @@ class AuthScreen extends ConsumerStatefulWidget {
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  bool _isRegister = false;
+  bool _obscure = true;
 
   @override
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
-    _nameCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     HapticFeedback.mediumImpact();
-    final notifier = ref.read(authProvider.notifier);
-    if (_isRegister) {
-      await notifier.register(_emailCtrl.text, _passCtrl.text, _nameCtrl.text);
-    } else {
-      await notifier.login(_emailCtrl.text, _passCtrl.text);
-    }
+    await ref.read(authProvider.notifier).login(_emailCtrl.text, _passCtrl.text);
   }
 
   void _editServerUrl() {
@@ -83,8 +77,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 42,
-                              height: 42,
+                              width: 44,
+                              height: 44,
                               decoration: BoxDecoration(
                                 gradient: const LinearGradient(
                                   colors: [LifeOsColors.primary, LifeOsColors.cyan],
@@ -124,20 +118,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          _isRegister ? 'Create your LifeOS account' : 'Welcome back',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                          'Welcome back',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                        const SizedBox(height: 18),
-                        if (_isRegister) ...[
-                          TextField(
-                            controller: _nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Full name',
-                              prefixIcon: Icon(LucideIcons.user, size: 18),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
+                        const SizedBox(height: 4),
+                        Text(
+                          'Sign in to access your dashboard, vault, and AI space.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                        ),
+                        const SizedBox(height: 20),
                         TextField(
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
@@ -149,10 +138,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _passCtrl,
-                          obscureText: true,
-                          decoration: const InputDecoration(
+                          obscureText: _obscure,
+                          decoration: InputDecoration(
                             labelText: 'Password',
-                            prefixIcon: Icon(LucideIcons.lock, size: 18),
+                            prefixIcon: const Icon(LucideIcons.lock, size: 18),
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                              icon: Icon(_obscure ? LucideIcons.eye : LucideIcons.lock, size: 18),
+                            ),
                           ),
                         ),
                         if (auth.error != null) ...[
@@ -177,22 +170,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     height: 20,
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
-                                : Text(_isRegister ? 'Create Account' : 'Sign In'),
+                                : const Text('Sign In', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         OutlinedButton.icon(
                           onPressed: auth.loading ? null : () => ref.read(authProvider.notifier).loginWithGoogle(),
                           icon: const Icon(LucideIcons.chrome, size: 18),
                           label: const Text('Continue with Google'),
                           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
+                        TextButton.icon(
+                          onPressed: auth.loading
+                              ? null
+                              : () {
+                                  HapticFeedback.lightImpact();
+                                  ref.read(authProvider.notifier).enterDemoMode();
+                                },
+                          icon: const Icon(LucideIcons.sparkles, size: 16, color: LifeOsColors.cyan),
+                          label: const Text(
+                            'Explore Demo Space (Sample Data)',
+                            style: TextStyle(color: LifeOsColors.cyan, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const Divider(height: 20),
                         TextButton(
-                          onPressed: () => setState(() => _isRegister = !_isRegister),
-                          child: Text(_isRegister
-                              ? 'Already have an account? Sign in'
-                              : 'New to LifeOS? Create an account'),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                            );
+                          },
+                          child: const Text('New to LifeOS? Create an account'),
                         ),
                       ],
                     ),

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +19,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authProvider.overrideWith((ref) => _FakeAuthNotifier(ref))],
-        child: const LifeOsApp(),
+        child: const LifeOsApp(skipSplash: true),
       ),
     );
     await tester.pumpAndSettle();
@@ -29,17 +28,38 @@ void main() {
     expect(find.text('Continue'), findsOneWidget);
   });
 
-  testWidgets('LifeOS renders AuthScreen after onboarding when logged out', (WidgetTester tester) async {
+  testWidgets('LifeOS enters Demo Space and navigates across all primary tabs', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({'lifeos_onboarded': true});
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authProvider.overrideWith((ref) => _FakeAuthNotifier(ref))],
-        child: const LifeOsApp(),
+        child: const LifeOsApp(skipSplash: true),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.byType(TextField), findsNWidgets(2));
+
+    await tester.tap(find.text('Explore Demo Space (Sample Data)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Hello, Aarav'), findsOneWidget);
+
+    await tester.tap(find.text('My Life'));
+    await tester.pumpAndSettle();
+    expect(find.text('Life Balance'), findsOneWidget);
+
+    await tester.tap(find.text('Events'));
+    await tester.pumpAndSettle();
+    expect(find.text('Senior Engineer Onboarding at NovaTech'), findsOneWidget);
+
+    await tester.tap(find.text('AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('LifeOS AI Assistant'), findsOneWidget);
+
+    await tester.tap(find.text('Vault'));
+    await tester.pumpAndSettle();
+    expect(find.text('Indian Passport (Aarav)'), findsOneWidget);
   });
 }

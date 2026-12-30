@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lifeos/core/theme/lifeos_icons.dart';
+import '../theme/lifeos_icons.dart';
 import '../theme/lifeos_theme.dart';
 
 class GlassCard extends StatelessWidget {
@@ -8,6 +8,7 @@ class GlassCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final LinearGradient? gradient;
+  final Color? borderColor;
 
   const GlassCard({
     super.key,
@@ -15,6 +16,7 @@ class GlassCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.gradient,
+    this.borderColor,
   });
 
   @override
@@ -28,7 +30,10 @@ class GlassCard extends StatelessWidget {
             : null,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? LifeOsColors.darkBorder : LifeOsColors.lightBorder,
+          color: borderColor ??
+              (gradient != null
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : (isDark ? LifeOsColors.darkBorder : LifeOsColors.lightBorder)),
         ),
         boxShadow: isDark
             ? []
@@ -62,30 +67,31 @@ class GlassCard extends StatelessWidget {
 class CategoryMeta {
   final Color color;
   final IconData icon;
-  const CategoryMeta(this.color, this.icon);
+  final String label;
+  const CategoryMeta(this.color, this.icon, this.label);
 
   static CategoryMeta of(String category) {
     switch (category.toUpperCase()) {
       case 'CAREER':
-        return const CategoryMeta(Color(0xFF7C5CFF), LucideIcons.briefcase);
+        return const CategoryMeta(Color(0xFF7C5CFF), LucideIcons.briefcase, 'Career');
       case 'FINANCE':
       case 'INSURANCE':
-        return const CategoryMeta(Color(0xFF10B981), LucideIcons.wallet);
+        return const CategoryMeta(Color(0xFF10B981), LucideIcons.wallet, 'Finance');
       case 'EDUCATION':
-        return const CategoryMeta(Color(0xFF3B82F6), LucideIcons.graduationCap);
+        return const CategoryMeta(Color(0xFF3B82F6), LucideIcons.graduationCap, 'Education');
       case 'TRAVEL':
-        return const CategoryMeta(Color(0xFF22D3EE), LucideIcons.plane);
+        return const CategoryMeta(Color(0xFF22D3EE), LucideIcons.plane, 'Travel');
       case 'VEHICLE':
-        return const CategoryMeta(Color(0xFFF59E0B), LucideIcons.car);
+        return const CategoryMeta(Color(0xFFF59E0B), LucideIcons.car, 'Vehicle');
       case 'HOME':
-        return const CategoryMeta(Color(0xFFEC4899), LucideIcons.home);
+        return const CategoryMeta(Color(0xFFEC4899), LucideIcons.home, 'Home');
       case 'HEALTH':
       case 'MEDICAL':
-        return const CategoryMeta(Color(0xFFEF4444), LucideIcons.heartPulse);
+        return const CategoryMeta(Color(0xFFEF4444), LucideIcons.heartPulse, 'Health');
       case 'IDENTITY':
-        return const CategoryMeta(Color(0xFF8B5CF6), LucideIcons.shieldCheck);
+        return const CategoryMeta(Color(0xFF8B5CF6), LucideIcons.shieldCheck, 'Identity');
       default:
-        return const CategoryMeta(Color(0xFF64748B), LucideIcons.sparkles);
+        return const CategoryMeta(Color(0xFF64748B), LucideIcons.sparkles, 'Personal');
     }
   }
 }
@@ -123,35 +129,66 @@ class CategoryBadge extends StatelessWidget {
   }
 }
 
-class StreakPill extends StatelessWidget {
-  final int streak;
-  final int xp;
-  const StreakPill({super.key, required this.streak, required this.xp});
+class PriorityPill extends StatelessWidget {
+  final String priority;
+  const PriorityPill({super.key, required this.priority});
 
   @override
   Widget build(BuildContext context) {
+    final p = priority.toUpperCase();
+    final Color color = switch (p) {
+      'URGENT' => LifeOsColors.coral,
+      'HIGH' => LifeOsColors.amber,
+      'MEDIUM' => LifeOsColors.primary,
+      _ => Colors.grey,
+    };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
-        ),
-        borderRadius: BorderRadius.circular(999),
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(LucideIcons.flame, size: 15, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(
-            '${streak}d · $xp XP',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
+      child: Text(
+        p,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: color),
+      ),
+    );
+  }
+}
+
+class StreakPill extends StatelessWidget {
+  final int streak;
+  final int xp;
+  final VoidCallback? onTap;
+  const StreakPill({super.key, required this.streak, required this.xp, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
           ),
-        ],
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.flame, size: 15, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              '${streak}d · $xp XP',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -209,6 +246,107 @@ class EmptyStateCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class ErrorStateCard extends StatelessWidget {
+  final String title;
+  final String message;
+  final VoidCallback onRetry;
+
+  const ErrorStateCard({
+    super.key,
+    this.title = 'Something went wrong',
+    required this.message,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      borderColor: LifeOsColors.coral.withValues(alpha: 0.4),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.wifiOff, size: 32, color: LifeOsColors.coral),
+          const SizedBox(height: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(LucideIcons.refresh, size: 16),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class LoadingSkeletonList extends StatelessWidget {
+  final int count;
+  const LoadingSkeletonList({super.key, this.count = 4});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fill = isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.05);
+    return ListView.separated(
+      padding: const EdgeInsets.all(18),
+      itemCount: count,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (_, __) => GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(height: 14, width: 100, decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6))),
+            const SizedBox(height: 10),
+            Container(height: 18, width: double.infinity, decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6))),
+            const SizedBox(height: 8),
+            Container(height: 12, width: 180, decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class LifeOsFeedback {
+  static void showSuccess(BuildContext context, String message) {
+    HapticFeedback.lightImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: LifeOsColors.emerald,
+        content: Row(
+          children: [
+            const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 18),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static void showError(BuildContext context, String message) {
+    HapticFeedback.heavyImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: LifeOsColors.coral,
+        content: Row(
+          children: [
+            const Icon(LucideIcons.alertTriangle, color: Colors.white, size: 18),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+          ],
+        ),
       ),
     );
   }
