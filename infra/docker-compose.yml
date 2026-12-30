@@ -16,5 +16,27 @@ services:
       timeout: 5s
       retries: 10
 
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: lifeos-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: jdbc:postgresql://postgres:5432/lifeos
+      DATABASE_USERNAME: lifeos
+      DATABASE_PASSWORD: lifeos_dev_password
+      JWT_SECRET: ${JWT_SECRET:-lifeos-docker-dev-secret-key-min-256-bits-long-2026}
+      STORAGE_PROVIDER: local
+      STORAGE_LOCAL_DIR: /app/storage
+    ports:
+      - "8080:8080"
+    volumes:
+      - lifeos_storage:/app/storage
+
 volumes:
   lifeos_pgdata:
+  lifeos_storage:

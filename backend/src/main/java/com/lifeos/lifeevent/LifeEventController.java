@@ -1,11 +1,13 @@
 package com.lifeos.lifeevent;
 
+import com.lifeos.common.PagedResponse;
 import com.lifeos.security.SecurityUtils;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,6 +25,26 @@ public class LifeEventController {
     @GetMapping
     public ResponseEntity<List<LifeEventDtos.LifeEventView>> list(@RequestParam(required = false) String category) {
         return ResponseEntity.ok(lifeEventService.list(SecurityUtils.currentUserId(), category));
+    }
+
+    @GetMapping("/paged")
+    public ResponseEntity<PagedResponse<LifeEventDtos.LifeEventView>> listPaged(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "desc") String direction
+    ) {
+        List<LifeEventDtos.LifeEventView> all = lifeEventService.list(SecurityUtils.currentUserId(), category).stream()
+                .filter(e -> status == null || status.isBlank() || e.status().equalsIgnoreCase(status))
+                .filter(e -> search == null || search.isBlank()
+                        || e.title().toLowerCase().contains(search.toLowerCase()))
+                .sorted("asc".equalsIgnoreCase(direction)
+                        ? Comparator.comparing(LifeEventDtos.LifeEventView::createdAt)
+                        : Comparator.comparing(LifeEventDtos.LifeEventView::createdAt).reversed())
+                .toList();
+        return ResponseEntity.ok(PagedResponse.ofList(all, page, size));
     }
 
     @GetMapping("/{id}")

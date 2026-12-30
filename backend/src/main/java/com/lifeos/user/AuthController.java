@@ -30,9 +30,25 @@ public class AuthController {
         return ResponseEntity.ok(authService.loginWithGoogle(req));
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthDtos.AuthResponse> refresh(@Valid @RequestBody AuthDtos.RefreshTokenRequest req) {
+        return ResponseEntity.ok(authService.refresh(req));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) AuthDtos.LogoutRequest req) {
+        authService.logout(SecurityUtils.currentUserId(), req);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/me")
     public ResponseEntity<AuthDtos.UserProfile> me() {
         return ResponseEntity.ok(authService.getProfile(SecurityUtils.currentUserId()));
+    }
+
+    @PutMapping("/profile")
+    public ResponseEntity<AuthDtos.UserProfile> updateProfile(@Valid @RequestBody AuthDtos.UpdateProfileRequest req) {
+        return ResponseEntity.ok(authService.updateProfile(SecurityUtils.currentUserId(), req));
     }
 
     @PutMapping("/fcm-token")

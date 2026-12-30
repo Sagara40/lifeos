@@ -1,6 +1,8 @@
 package com.lifeos.user;
 
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -23,6 +25,31 @@ public final class AuthDtos {
     public record GoogleOAuthRequest(
             @NotBlank String idToken
     ) {}
+
+    public record RefreshTokenRequest(
+            @NotBlank String refreshToken
+    ) {}
+
+    public record LogoutRequest(
+            String refreshToken
+    ) {}
+
+    public record UpdateProfileRequest(
+            @NotBlank @Size(min = 2, max = 120) String fullName,
+            String avatarUrl
+    ) {}
+
+    public record UserPreferencesDto(
+            String theme,
+            boolean pushNotifications,
+            boolean expiryAlerts,
+            @Min(1) @Max(90) int expiryLeadDays,
+            String locale
+    ) {
+        public static UserPreferencesDto defaults() {
+            return new UserPreferencesDto("DARK", true, true, 14, "en-IN");
+        }
+    }
 
     public record FcmTokenRequest(
             @NotBlank String fcmToken
@@ -54,6 +81,7 @@ public final class AuthDtos {
 
     public record AuthResponse(
             String accessToken,
+            String refreshToken,
             UserProfile user
     ) {}
 }
